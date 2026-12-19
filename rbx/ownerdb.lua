@@ -226,7 +226,7 @@ local function releaseTrigger()
 end
 
 local function notifyStatus(title, content)
-	print("[Aimbot] " .. tostring(title) .. ": " .. tostring(content))
+	print("[ElijahWalker Ware] " .. tostring(title) .. ": " .. tostring(content))
 	if isScriptUnloaded then return end
 	pcall(function()
 		Rayfield:Notify({ title = title, content = content, duration = 4 })
@@ -1062,8 +1062,8 @@ local function applyAimStep(targetPart, entry)
 end
 
 local window = Rayfield:CreateWindow({
-	name = "Aimbot Settings",
-	subtitle = "Rayfield Gen2",
+	name = "ElijahWalker Ware v1.0",
+	subtitle = "Powered by Rayfield UI Library ❤︎⁠",
 	sidebarLayout = true,
 })
 
@@ -1123,7 +1123,7 @@ local function addToggle(tab, key, name, desc, set)
 	local ok, handle = pcall(function()
 		return tab:CreateToggle({ name = name, description = desc, currentValue = uiValue[key](), callback = set })
 	end)
-	if ok then ui[key] = handle else warn("[Aimbot] could not create '" .. name .. "': " .. tostring(handle)) end
+	if ok then ui[key] = handle else warn("[ElijahWalker Ware] could not create '" .. name .. "': " .. tostring(handle)) end
 end
 
 local function addSlider(tab, key, name, desc, range, increment, suffix, set)
@@ -1133,7 +1133,7 @@ local function addSlider(tab, key, name, desc, range, increment, suffix, set)
 			currentValue = uiValue[key](), callback = set,
 		})
 	end)
-	if ok then ui[key] = handle else warn("[Aimbot] could not create '" .. name .. "': " .. tostring(handle)) end
+	if ok then ui[key] = handle else warn("[ElijahWalker Ware] could not create '" .. name .. "': " .. tostring(handle)) end
 end
 
 local function addColor(tab, key, name, set)
@@ -1141,7 +1141,7 @@ local function addColor(tab, key, name, set)
 	local ok, handle = pcall(function()
 		return tab:CreateColorPicker({ name = name, color = uiValue[key](), callback = set })
 	end)
-	if ok then ui[key] = handle else warn("[Aimbot] could not create '" .. name .. "': " .. tostring(handle)) end
+	if ok then ui[key] = handle else warn("[ElijahWalker Ware] could not create '" .. name .. "': " .. tostring(handle)) end
 end
 
 local aimTab = window:CreateTab({ name = "Aim", icon = TAB_ICON })
@@ -1319,7 +1319,7 @@ local keybindOk, keybindErr = pcall(function()
 	})
 end)
 if not keybindOk then
-	warn("[Aimbot] could not create the Menu Key keybind (" .. tostring(keybindErr) .. "); menu key stays Right Shift")
+	warn("[ElijahWalker Ware] could not create the Menu Key keybind (" .. tostring(keybindErr) .. "); menu key stays Right Shift")
 end
 
 addSection(settingsTab, "Configs")
@@ -1335,7 +1335,7 @@ local function addButton(tab, name, desc, fn)
 	local ok, err = pcall(function()
 		tab:CreateButton({ name = name, description = desc, callback = fn })
 	end)
-	if not ok then warn("[Aimbot] could not create '" .. name .. "': " .. tostring(err)) end
+	if not ok then warn("[ElijahWalker Ware] could not create '" .. name .. "': " .. tostring(err)) end
 end
 addButton(settingsTab, "Save Config", nil, function() local _, m = saveConfig(activeConfigName) notifyStatus("Config", m) end)
 addButton(settingsTab, "Load Config", nil, function() local _, m = loadConfig(activeConfigName) notifyStatus("Config", m) end)
@@ -1410,7 +1410,7 @@ trackConnection(UserInputService.InputBegan:Connect(function(input)
 end))
 
 if type(mousemoverel) ~= "function" then
-	warn("[Aimbot] type(mousemoverel) is '" .. type(mousemoverel) .. "' - will still attempt to call it")
+	warn("[ElijahWalker Ware] type(mousemoverel) is '" .. type(mousemoverel) .. "' - will still attempt to call it")
 end
 
 local function findTrackedTarget(inst)
@@ -1458,7 +1458,7 @@ local function triggerLog(msg)
 	local now = os.clock()
 	if now - triggerDebugLast < 1 then return end
 	triggerDebugLast = now
-	print("[Aimbot][trigger] " .. msg)
+	print("[ElijahWalker Ware][trigger] " .. msg)
 end
 
 local GuiService = game:GetService("GuiService")
@@ -1670,7 +1670,7 @@ trackConnection(RunService.RenderStepped:Connect(function(dt)
 		end)
 		if not ok and not aimErrorReported then
 			aimErrorReported = true
-			warn("[Aimbot] aim error: " .. tostring(err))
+			warn("[ElijahWalker Ware] aim error: " .. tostring(err))
 			notifyStatus("Aim error", tostring(err))
 		end
 	end
@@ -1680,7 +1680,7 @@ trackConnection(RunService.RenderStepped:Connect(function(dt)
 		if not okT then releaseTrigger() end
 		if not okT and not triggerErrorReported then
 			triggerErrorReported = true
-			warn("[Aimbot] triggerbot error: " .. tostring(errT))
+			warn("[ElijahWalker Ware] triggerbot error: " .. tostring(errT))
 			notifyStatus("Triggerbot error", tostring(errT))
 		end
 	else
@@ -1690,11 +1690,11 @@ trackConnection(RunService.RenderStepped:Connect(function(dt)
 
 	do
 		local okR, errR = pcall(updateAutoReload)
-		if not okR then warn("[Aimbot] auto-reload error: " .. tostring(errR)) end
+		if not okR then warn("[ElijahWalker Ware] auto-reload error: " .. tostring(errR)) end
 	end
 	do
 		local okF, errF = pcall(updateAutoFarm)
-		if not okF then warn("[Aimbot] auto-farm error: " .. tostring(errF)) end
+		if not okF then warn("[ElijahWalker Ware] auto-farm error: " .. tostring(errF)) end
 	end
 	if persistAcrossPlaces then
 		local nowP = os.clock()
