@@ -129,6 +129,13 @@ local wallBlockMaterials = { [Enum.Material.Glass] = true, [Enum.Material.ForceF
 local cullEnabled = true   -- skip the expensive box/skeleton projection work for anything outside the view cone
 local cullFovPadding = 12  -- degrees of slack added around the camera's FOV before something gets culled
 
+-- Off-screen arrows: players not on screen get an arrow around the crosshair pointing their way
+local offArrowEnabled = true
+local offArrowPlayersOnly = true   -- only players get arrows (off = AI too)
+local offArrowRadius = 150          -- distance from screen center the arrows sit at
+local offArrowSize = 14             -- arrow length in px
+local offArrowMaxDistance = 2000    -- don't bother with arrows past this
+
 local configFolder = "liluzivertDROPZONE"
 local activeConfigName = "default"
 local memoryConfigs = {}
@@ -188,6 +195,11 @@ local uiValue = {
 	espShowNameTag = function() return espShowNameTag end,
 	cullEnabled = function() return cullEnabled end,
 	cullFovPadding = function() return cullFovPadding end,
+	offArrowEnabled = function() return offArrowEnabled end,
+	offArrowPlayersOnly = function() return offArrowPlayersOnly end,
+	offArrowRadius = function() return offArrowRadius end,
+	offArrowSize = function() return offArrowSize end,
+	offArrowMaxDistance = function() return offArrowMaxDistance end,
 	autoEngageEnabled = function() return autoEngageEnabled end,
 	autoFarmEnabled = function() return autoFarmEnabled end,
 	autoFarmRadius = function() return autoFarmRadius end,
@@ -226,7 +238,7 @@ local function releaseTrigger()
 end
 
 local function notifyStatus(title, content)
-	print("[ElijahWalker Ware] " .. tostring(title) .. ": " .. tostring(content))
+	print("[Aimbot] " .. tostring(title) .. ": " .. tostring(content))
 	if isScriptUnloaded then return end
 	pcall(function()
 		Rayfield:Notify({ title = title, content = content, duration = 4 })
@@ -379,6 +391,26 @@ targetLineDrawing.Color = Color3.fromRGB(255, 255, 0)
 targetLineDrawing.Transparency = 0.9
 targetLineDrawing.Visible = false
 
+-- Reusable pool of off-screen arrow triangles, grown on demand and hidden when unused each frame.
+local offArrowPool = {}
+local function getOffArrow(i)
+	local a = offArrowPool[i]
+	if not a then
+		a = Drawing.new("Triangle")
+		a.Thickness = 1
+		a.Filled = true
+		a.Transparency = 1
+		a.Visible = false
+		offArrowPool[i] = a
+	end
+	return a
+end
+local function hideOffArrowsFrom(i)
+	for j = i, #offArrowPool do
+		offArrowPool[j].Visible = false
+	end
+end
+
 local function safeRemoveDrawing(d)
 	if d then
 		pcall(function()
@@ -479,6 +511,8 @@ local function serializeConfig()
 		espShowSkeleton = espShowSkeleton, espShowBoxes = espShowBoxes,
 		espShowHealthBar = espShowHealthBar, espShowNameTag = espShowNameTag,
 		cullEnabled = cullEnabled, cullFovPadding = cullFovPadding,
+		offArrowEnabled = offArrowEnabled, offArrowPlayersOnly = offArrowPlayersOnly,
+		offArrowRadius = offArrowRadius, offArrowSize = offArrowSize, offArrowMaxDistance = offArrowMaxDistance,
 		autoEngageEnabled = autoEngageEnabled,
 		autoFarmEnabled = autoFarmEnabled, autoFarmRadius = autoFarmRadius, autoFarmStopDistance = autoFarmStopDistance,
 		autoFarmLootEnabled = autoFarmLootEnabled, autoFarmLootRadius = autoFarmLootRadius,
@@ -566,6 +600,11 @@ local function applyConfigData(cfg)
 	bool("espShowNameTag", function(v) espShowNameTag = v end)
 	bool("cullEnabled", function(v) cullEnabled = v end)
 	num("cullFovPadding", function(v) cullFovPadding = v end)
+	bool("offArrowEnabled", function(v) offArrowEnabled = v end)
+	bool("offArrowPlayersOnly", function(v) offArrowPlayersOnly = v end)
+	num("offArrowRadius", function(v) offArrowRadius = v end)
+	num("offArrowSize", function(v) offArrowSize = v end)
+	num("offArrowMaxDistance", function(v) offArrowMaxDistance = v end)
 	bool("autoEngageEnabled", function(v) autoEngageEnabled = v end)
 	bool("autoFarmEnabled", function(v) autoFarmEnabled = v end)
 	num("autoFarmRadius", function(v) autoFarmRadius = v end)
@@ -1062,8 +1101,8 @@ local function applyAimStep(targetPart, entry)
 end
 
 local window = Rayfield:CreateWindow({
-	name = "ElijahWalker Ware v1.0",
-	subtitle = "Powered by Rayfield UI Library ❤︎⁠",
+	name = "Aimbot Settings",
+	subtitle = "Rayfield Gen2",
 	sidebarLayout = true,
 })
 
@@ -1078,6 +1117,7 @@ local function uninjectScript()
 	safeRemoveDrawing(fovDrawing)
 	safeRemoveDrawing(deadzoneDrawing)
 	safeRemoveDrawing(targetLineDrawing)
+	for _, a in ipairs(offArrowPool) do safeRemoveDrawing(a) end
 
 	local unloaded = false
 	if type(Rayfield.Unload) == "function" then
@@ -1123,7 +1163,7 @@ local function addToggle(tab, key, name, desc, set)
 	local ok, handle = pcall(function()
 		return tab:CreateToggle({ name = name, description = desc, currentValue = uiValue[key](), callback = set })
 	end)
-	if ok then ui[key] = handle else warn("[ElijahWalker Ware] could not create '" .. name .. "': " .. tostring(handle)) end
+	if ok then ui[key] = handle else warn("[Aimbot] could not create '" .. name .. "': " .. tostring(handle)) end
 end
 
 local function addSlider(tab, key, name, desc, range, increment, suffix, set)
@@ -1133,7 +1173,7 @@ local function addSlider(tab, key, name, desc, range, increment, suffix, set)
 			currentValue = uiValue[key](), callback = set,
 		})
 	end)
-	if ok then ui[key] = handle else warn("[ElijahWalker Ware] could not create '" .. name .. "': " .. tostring(handle)) end
+	if ok then ui[key] = handle else warn("[Aimbot] could not create '" .. name .. "': " .. tostring(handle)) end
 end
 
 local function addColor(tab, key, name, set)
@@ -1141,7 +1181,7 @@ local function addColor(tab, key, name, set)
 	local ok, handle = pcall(function()
 		return tab:CreateColorPicker({ name = name, color = uiValue[key](), callback = set })
 	end)
-	if ok then ui[key] = handle else warn("[ElijahWalker Ware] could not create '" .. name .. "': " .. tostring(handle)) end
+	if ok then ui[key] = handle else warn("[Aimbot] could not create '" .. name .. "': " .. tostring(handle)) end
 end
 
 local aimTab = window:CreateTab({ name = "Aim", icon = TAB_ICON })
@@ -1248,6 +1288,17 @@ addToggle(visualsTab, "espShowPlayers", "Players", nil, function(s) espShowPlaye
 addToggle(visualsTab, "espShowAI", "AI", nil, function(s) espShowAI = s end)
 addToggle(visualsTab, "espShowVehicles", "Vehicles", nil, function(s) espShowVehicles = s end)
 
+addSection(visualsTab, "Off-Screen Arrows")
+addToggle(visualsTab, "offArrowEnabled", "Off-Screen Arrows", "Shows arrows around the crosshair pointing to players not currently on screen",
+	function(s) offArrowEnabled = s end)
+addToggle(visualsTab, "offArrowPlayersOnly", "Players Only", "Off = AI get arrows too (vehicles never do)",
+	function(s) offArrowPlayersOnly = s end)
+addSlider(visualsTab, "offArrowRadius", "Arrow Distance", "How far from the crosshair the arrows sit", {40, 400}, 5, "px",
+	function(v) offArrowRadius = v end)
+addSlider(visualsTab, "offArrowSize", "Arrow Size", nil, {6, 40}, 1, "px", function(v) offArrowSize = v end)
+addSlider(visualsTab, "offArrowMaxDistance", "Arrow Max Distance", "Don't show arrows for targets past this", {100, 10000}, 50, "studs",
+	function(v) offArrowMaxDistance = v end)
+
 addSection(visualsTab, "ESP: Style")
 addToggle(visualsTab, "espShowSkeleton", "Skeleton", "Default. Applies to Players/AI only",
 	function(s) espShowSkeleton = s end)
@@ -1319,7 +1370,7 @@ local keybindOk, keybindErr = pcall(function()
 	})
 end)
 if not keybindOk then
-	warn("[ElijahWalker Ware] could not create the Menu Key keybind (" .. tostring(keybindErr) .. "); menu key stays Right Shift")
+	warn("[Aimbot] could not create the Menu Key keybind (" .. tostring(keybindErr) .. "); menu key stays Right Shift")
 end
 
 addSection(settingsTab, "Configs")
@@ -1335,7 +1386,7 @@ local function addButton(tab, name, desc, fn)
 	local ok, err = pcall(function()
 		tab:CreateButton({ name = name, description = desc, callback = fn })
 	end)
-	if not ok then warn("[ElijahWalker Ware] could not create '" .. name .. "': " .. tostring(err)) end
+	if not ok then warn("[Aimbot] could not create '" .. name .. "': " .. tostring(err)) end
 end
 addButton(settingsTab, "Save Config", nil, function() local _, m = saveConfig(activeConfigName) notifyStatus("Config", m) end)
 addButton(settingsTab, "Load Config", nil, function() local _, m = loadConfig(activeConfigName) notifyStatus("Config", m) end)
@@ -1374,7 +1425,11 @@ end)
 addToggle(settingsTab, "persistAcrossPlaces", "Reinject On Teleport", "Needs the Script URL above and an executor exposing queue_on_teleport (most modern ones, including Lynx/Sirhurt V2, do)",
 	function(s)
 		persistAcrossPlaces = s
-		if s then tryPersistAcrossTeleport(true) end
+		if s then
+			persistQueuedOnce = false
+			nextPersistQueueAt = 0
+			tryPersistAcrossTeleport(true)
+		end
 	end)
 
 addSection(settingsTab, "Script")
@@ -1410,7 +1465,7 @@ trackConnection(UserInputService.InputBegan:Connect(function(input)
 end))
 
 if type(mousemoverel) ~= "function" then
-	warn("[ElijahWalker Ware] type(mousemoverel) is '" .. type(mousemoverel) .. "' - will still attempt to call it")
+	warn("[Aimbot] type(mousemoverel) is '" .. type(mousemoverel) .. "' - will still attempt to call it")
 end
 
 local function findTrackedTarget(inst)
@@ -1458,7 +1513,7 @@ local function triggerLog(msg)
 	local now = os.clock()
 	if now - triggerDebugLast < 1 then return end
 	triggerDebugLast = now
-	print("[ElijahWalker Ware][trigger] " .. msg)
+	print("[Aimbot][trigger] " .. msg)
 end
 
 local GuiService = game:GetService("GuiService")
@@ -1670,7 +1725,7 @@ trackConnection(RunService.RenderStepped:Connect(function(dt)
 		end)
 		if not ok and not aimErrorReported then
 			aimErrorReported = true
-			warn("[ElijahWalker Ware] aim error: " .. tostring(err))
+			warn("[Aimbot] aim error: " .. tostring(err))
 			notifyStatus("Aim error", tostring(err))
 		end
 	end
@@ -1680,7 +1735,7 @@ trackConnection(RunService.RenderStepped:Connect(function(dt)
 		if not okT then releaseTrigger() end
 		if not okT and not triggerErrorReported then
 			triggerErrorReported = true
-			warn("[ElijahWalker Ware] triggerbot error: " .. tostring(errT))
+			warn("[Aimbot] triggerbot error: " .. tostring(errT))
 			notifyStatus("Triggerbot error", tostring(errT))
 		end
 	else
@@ -1690,13 +1745,13 @@ trackConnection(RunService.RenderStepped:Connect(function(dt)
 
 	do
 		local okR, errR = pcall(updateAutoReload)
-		if not okR then warn("[ElijahWalker Ware] auto-reload error: " .. tostring(errR)) end
+		if not okR then warn("[Aimbot] auto-reload error: " .. tostring(errR)) end
 	end
 	do
 		local okF, errF = pcall(updateAutoFarm)
-		if not okF then warn("[ElijahWalker Ware] auto-farm error: " .. tostring(errF)) end
+		if not okF then warn("[Aimbot] auto-farm error: " .. tostring(errF)) end
 	end
-	if persistAcrossPlaces then
+	if persistAcrossPlaces and not persistQueuedOnce then
 		local nowP = os.clock()
 		if nowP >= nextPersistQueueAt then
 			nextPersistQueueAt = nowP + 5
@@ -1807,4 +1862,42 @@ trackConnection(RunService.RenderStepped:Connect(function(dt)
 			e.infoText.Position = Vector2.new(topLeft.X + (boxSize.X / 2), topLeft.Y - 18)
 		end
 	end
+
+	-- Off-screen arrows: a second cheap pass. Any Live target that isn't on screen gets a small
+	-- triangle on a ring around the crosshair, pointing the way you'd turn to face it.
+	local arrowIndex = 0
+	if offArrowEnabled then
+		for target, e in pairs(trackedTargets) do
+			local rootPart = e.rootPart
+			if e.category == "Live" and target and target.Parent and rootPart and rootPart.Parent
+				and not (char and target == char) then
+				local show = e.isPlayer and espShowPlayers or ((not e.isPlayer) and not offArrowPlayersOnly and espShowAI)
+				if show then
+					local dist = (refPos - rootPart.Position).Magnitude
+					if dist <= offArrowMaxDistance then
+						local _, onScreen = camera:WorldToViewportPoint(rootPart.Position)
+						if not onScreen then
+							-- Object-space X (right) and Y (up) give a stable screen direction whether
+							-- the target is in front, off to the side, or fully behind the camera.
+							local obj = camera.CFrame:PointToObjectSpace(rootPart.Position)
+							local dir = Vector2.new(obj.X, -obj.Y)
+							if dir.Magnitude < 1e-4 then dir = Vector2.new(0, 1) end
+							dir = dir.Unit
+
+							arrowIndex += 1
+							local arrow = getOffArrow(arrowIndex)
+							local base = screenCenter + dir * offArrowRadius
+							local perp = Vector2.new(-dir.Y, dir.X)
+							arrow.PointA = base + dir * offArrowSize
+							arrow.PointB = base - dir * (offArrowSize * 0.5) + perp * (offArrowSize * 0.6)
+							arrow.PointC = base - dir * (offArrowSize * 0.5) - perp * (offArrowSize * 0.6)
+							arrow.Color = getCategoryColor(e.category, e.isPlayer)
+							arrow.Visible = true
+						end
+					end
+				end
+			end
+		end
+	end
+	hideOffArrowsFrom(arrowIndex + 1)
 end))
